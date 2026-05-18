@@ -61,9 +61,3 @@ workflows:
 
     artifacts:
       - build/app/outputs/bundle/mainappRelease/*.aab
-
-    publishing:
-      google_play:
-        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
-        track: production
-        submit_as_draft: false
