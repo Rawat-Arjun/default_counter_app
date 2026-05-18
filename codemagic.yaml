@@ -1,22 +1,106 @@
 workflows:
-  test-build:
-    name: Flutter Android+iOS Test
+  production-release:
+    name: "Production Release — Omli Kids (mainapp)"
+    max_build_duration: 90
 
-    max_build_duration: 60
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v[0-9]+.[0-9]+.[0-9]+-[0-9]+"
+          include: true
+      branch_patterns:
+        - pattern: "production"
+          include: true
+          source: true
 
     environment:
+      groups:
+        - android_signing
+        - google_play
+
       flutter: stable
       xcode: latest
+      cocoapods: default
+
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: in.omli.app
+
+      vars:
+        FLUTTER_FLAVOR: "mainapp"
+        FLUTTER_TARGET: "lib/main_main.dart"
+
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - ios/Pods
 
     scripts:
-      - name: Get packages
-        script: flutter pub get
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
 
-      - name: Build Android APK
-        script: flutter build apk --debug
+      - name: Set up Android keystore
+        script: |
+          echo "$CM_KEYSTORE" | base64 --decode > "$CM_BUILD_DIR/android/app/org-release-key.jks"
 
-      - name: Build iOS
-        script: flutter build ios --debug --no-codesign
+          cat > "$CM_BUILD_DIR/android/key.properties" <<EOF
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=../app/org-release-key.jks
+          EOF
+
+      - name: Install CocoaPods
+        script: |
+          find . -name "Podfile" -execdir pod install \;
+
+      - name: Build Android AAB (mainapp release)
+        script: |
+          BUILD_VERSION=$(echo "$CM_TAG" | sed 's/^v//' | cut -d'-' -f1)
+          BUILD_NUM=$(echo "$CM_TAG" | cut -d'-' -f2)
+
+          flutter build appbundle \
+            --release \
+            --flavor "$FLUTTER_FLAVOR" \
+            --target "$FLUTTER_TARGET" \
+            --build-name="$BUILD_VERSION" \
+            --build-number="$BUILD_NUM"
+
+      - name: Build iOS IPA (mainapp release)
+        script: |
+          BUILD_VERSION=$(echo "$CM_TAG" | sed 's/^v//' | cut -d'-' -f1)
+          BUILD_NUM=$(echo "$CM_TAG" | cut -d'-' -f2)
+
+          flutter build ipa \
+            --release \
+            --flavor "$FLUTTER_FLAVOR" \
+            --target "$FLUTTER_TARGET" \
+            --build-name="$BUILD_VERSION" \
+            --build-number="$BUILD_NUM" \
+            --export-options-plist="$CM_BUILD_DIR/ios/ExportOptions.plist"
 
     artifacts:
-      - build/**/outputs/**/*.apk
+      - build/app/outputs/bundle/mainappRelease/*.aab
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      email:
+        recipients:
+          - your-email@company.com
+
+        notify:
+          success: true
+          failure: true
+
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: production
+        submit_as_draft: false
+
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: true
