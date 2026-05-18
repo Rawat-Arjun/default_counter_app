@@ -49,15 +49,7 @@ workflows:
 
       - name: Build Android AAB
         script: |
-          BUILD_VERSION=$(echo "$CM_TAG" | sed 's/^v//' | cut -d'-' -f1)
-          BUILD_NUM=$(echo "$CM_TAG" | cut -d'-' -f2)
-
-          flutter build appbundle \
-            --release \
-            --flavor "$FLUTTER_FLAVOR" \
-            --target "$FLUTTER_TARGET" \
-            --build-name="$BUILD_VERSION" \
-            --build-number="$BUILD_NUM"
+          flutter build appbundle --release
 
     artifacts:
       - build/app/outputs/bundle/mainappRelease/*.aab
